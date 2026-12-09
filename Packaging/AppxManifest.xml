@@ -1,0 +1,22 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10" xmlns:virtualization="http://schemas.microsoft.com/appx/manifest/virtualization/windows10" xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" IgnorableNamespaces="uap desktop virtualization rescap">
+  <Identity Name="LightShift.Desktop" Publisher="CN=LightShift" Version="0.2.15.0" ProcessorArchitecture="x64"/>
+  <Properties>
+    <DisplayName>LightShift</DisplayName><PublisherDisplayName>LightShift (unofficial)</PublisherDisplayName><Logo>ShellAssets\StoreLogo.png</Logo>
+    <virtualization:RegistryWriteVirtualization><virtualization:ExcludedKeys>
+      <virtualization:ExcludedKey>HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize</virtualization:ExcludedKey>
+      <virtualization:ExcludedKey>HKEY_CURRENT_USER\Control Panel\Cursors</virtualization:ExcludedKey>
+      <virtualization:ExcludedKey>HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CloudStore\Store\DefaultAccount\Current\default$windows.data.bluelightreduction.bluelightreductionstate</virtualization:ExcludedKey>
+      <virtualization:ExcludedKey>HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CloudStore\Store\DefaultAccount\Current\default$windows.data.bluelightreduction.bluelightreductionstate\windows.data.bluelightreduction.bluelightreductionstate</virtualization:ExcludedKey>
+      <virtualization:ExcludedKey>HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CloudStore\Store\Cache\DefaultAccount\$$windows.data.bluelightreduction.bluelightreductionstate</virtualization:ExcludedKey>
+      <virtualization:ExcludedKey>HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CloudStore\Store\Cache\DefaultAccount\$$windows.data.bluelightreduction.bluelightreductionstate\Current</virtualization:ExcludedKey>
+    </virtualization:ExcludedKeys></virtualization:RegistryWriteVirtualization>
+  </Properties>
+  <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0"/></Dependencies>
+  <Resources><Resource Language="zh-CN"/></Resources>
+  <Applications><Application Id="App" Executable="LightShift.exe" EntryPoint="Windows.FullTrustApplication">
+    <uap:VisualElements DisplayName="LightShift" Description="轻量深浅色自动切换" BackgroundColor="transparent" Square150x150Logo="ShellAssets\Square150x150Logo.png" Square44x44Logo="ShellAssets\Square44x44Logo.png"/>
+    <Extensions><desktop:Extension Category="windows.startupTask" Executable="Worker\LightShift.Worker.exe" EntryPoint="Windows.FullTrustApplication"><desktop:StartupTask TaskId="LightShiftWorker" Enabled="false" DisplayName="LightShift"/></desktop:Extension></Extensions>
+  </Application></Applications>
+  <Capabilities><rescap:Capability Name="runFullTrust"/><rescap:Capability Name="unvirtualizedResources"/><DeviceCapability Name="location"/></Capabilities>
+</Package>

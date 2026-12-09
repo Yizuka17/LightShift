@@ -1,0 +1,17 @@
+**/bin/
+**/obj/
+dist/
+.vs/
+*.user
+*.suo
+*.pfx
+*.p12
+*.cer
+*.snk
+*.binlog
+*.msix
+*.appx
+*.msixbundle
+*.appxbundle
+*.log
+*.log.old

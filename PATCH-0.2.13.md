@@ -1,0 +1,9 @@
+# LightShift 0.2.13 — Windows location acquisition
+
+Based on 0.2.12 and the verified repeat harness. Manifest location capability and CloudStore exclusions retained; no Worker or Core logic changes.
+
+* Require foreground UI before the one-time Geolocator permission call. Show distinct foreground, permission, acquisition and validation failures; include Windows HRESULT and provider status. The one-time fix waits up to 45 seconds (Windows may supply a fix cached for up to 5 minutes). No third-party geolocation, permission bypass or continuous position tracking.
+* Provide Windows location privacy settings link. Use stable UI Automation IDs. Write an atomic `location-result.json` containing attempt ID, PID, stage, access, provider, elapsed time and error; no coordinates in receipt. Coordinates still persist only when Save is clicked.
+* Both live harnesses accept `-LocationOnly` and `-LocationTimeoutSeconds` (120 default). They activate the UI, require a new matching-process receipt, clear cached coordinates in the temporary configuration, verify saved Location mode and the real theme/cursor plan, and restore original configuration. Windows permission changes approved by the user remain in place.
+* Close LightShift UI and Worker before upgrade. Build: `./build-msix.ps1 -InstallAndTest`. Run `./integration-live-repeat.ps1 -LocationOnly` from the project root; approve the actual Windows consent prompt if displayed. If foreground activation is refused, click the app. Return `live-results.json`, `location-result.json` and `location-startup-tail.log` if it fails. Original settings backups can contain real coordinates; do not share those unless desired.
+* Static checks only in Linux; WinUI and Windows geolocation cannot be executed here. The original failed test did not establish whether Windows acquisition failed or the UIA success string was missing.

@@ -1,0 +1,50 @@
+using Microsoft.Win32;
+using System.Runtime.InteropServices;
+using System.ComponentModel;
+namespace LightShift.Core;
+public static class Personalization
+{
+    public const string ThemeKey = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+    const string CursorKey = @"Control Panel\Cursors";
+    static readonly string[] Roles = ["Arrow","Help","AppStarting","Wait","Crosshair","IBeam","NWPen","No","SizeNS","SizeWE","SizeNWSE","SizeNESW","SizeAll","UpArrow","Hand","Pin","Person"];
+    public record CursorScheme(string Name,string Paths,int Source);
+    public static IReadOnlyList<CursorScheme> Schemes()
+    {
+        var list=new Dictionary<string,CursorScheme>(StringComparer.OrdinalIgnoreCase);
+        foreach(var (root,path,source) in new[]{(Registry.LocalMachine,@"SOFTWARE\Microsoft\Windows\CurrentVersion\Control Panel\Cursors\Schemes",2),(Registry.CurrentUser,CursorKey+@"\Schemes",1)})
+        { using var key=root.OpenSubKey(path); if(key is null)continue; foreach(var name in key.GetValueNames()) if(key.GetValue(name,null,RegistryValueOptions.DoNotExpandEnvironmentNames) is string paths && !string.IsNullOrWhiteSpace(name))list[name]=new(name,paths,source); }
+        return list.Values.OrderBy(x=>x.Name).ToArray();
+    }
+    public static int? ThemeValue(ThemeMode mode,bool dark)=>mode switch {ThemeMode.Unchanged=>null,ThemeMode.Follow=>dark?0:1,ThemeMode.Reverse=>dark?1:0,ThemeMode.Light=>1,ThemeMode.Dark=>0,_=>null};
+    public record ThemePlan(int? Windows, int? Apps, string Cursor);
+    public static ThemePlan Plan(Settings s,bool dark)=>new(ThemeValue(s.WindowsTheme,dark),ThemeValue(s.AppsTheme,dark),dark?s.DarkCursor:s.LightCursor);
+    public static void Apply(Settings s,bool dark)
+    {
+        if(Settings.IsTest)throw new InvalidOperationException("Test isolation: real personalization prohibited");
+        var plan=Plan(s,dark);
+        bool changed=false;
+        using(var key=Registry.CurrentUser.CreateSubKey(ThemeKey)){
+            foreach(var (name,value) in new[]{("SystemUsesLightTheme",plan.Windows),("AppsUseLightTheme",plan.Apps)})
+                if(value is int v && !Equals(key.GetValue(name),v)){key.SetValue(name,v,RegistryValueKind.DWord);changed=true;}
+        }
+        if(changed) SendMessageTimeout(new IntPtr(0xffff),0x001A,IntPtr.Zero,"ImmersiveColorSet",0x0002,100,out _);
+        var target=plan.Cursor;
+        if(!string.IsNullOrEmpty(target))ApplyCursor(target);
+    }
+    static void ApplyCursor(string name)
+    {
+        var scheme=Schemes().FirstOrDefault(x=>x.Name.Equals(name,StringComparison.OrdinalIgnoreCase))??throw new InvalidOperationException("找不到光标方案："+name);
+        var values=scheme.Paths.Split(',').Select(x=>x.Trim().Trim('"')).ToArray();
+        if(values.Length<15 || values.Length>Roles.Length)throw new InvalidDataException("不支持的光标方案格式");
+        foreach(var v in values)if(v.Length>0&&!File.Exists(Environment.ExpandEnvironmentVariables(v)))throw new FileNotFoundException("光标文件不存在",v);
+        using var key=Registry.CurrentUser.CreateSubKey(CursorKey);
+        bool changed=!Equals(key.GetValue(""),scheme.Name)||!Equals(key.GetValue("Scheme Source"),scheme.Source);
+        for(int i=0;i<values.Length;i++)if(!Equals(key.GetValue(Roles[i],null,RegistryValueOptions.DoNotExpandEnvironmentNames),values[i]))changed=true;
+        if(!changed)return;
+        for(int i=0;i<values.Length;i++)key.SetValue(Roles[i],values[i],RegistryValueKind.ExpandString);
+        key.SetValue("",scheme.Name);key.SetValue("Scheme Source",scheme.Source,RegistryValueKind.DWord);
+        if(!SystemParametersInfo(0x0057,0,IntPtr.Zero,0))throw new Win32Exception(Marshal.GetLastWin32Error());
+    }
+    [DllImport("user32.dll",CharSet=CharSet.Unicode,SetLastError=true)]static extern IntPtr SendMessageTimeout(IntPtr hwnd,uint msg,IntPtr wp,string lp,uint flags,uint timeout,out UIntPtr result);
+    [DllImport("user32.dll",SetLastError=true)] [return:MarshalAs(UnmanagedType.Bool)]static extern bool SystemParametersInfo(uint action,uint param,IntPtr data,uint flags);
+}
