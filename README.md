@@ -24,31 +24,17 @@ Add-AppxPackage -Path .\LightShift_0.2.15.0_x64.msix
 - 仅在目标注册表值变化时写入，使用有超时的主题广播；不重启 Explorer、不强刷 DWM、不修改壁纸。
 - Worker 日志记录版本、PID、唤醒原因、读取源、等待策略和结果，不记录经纬度；保留 worker.log 与 worker.log.old（各约 256 KiB）。
 
-## 构建与运行
+## 源码
 
-需要 Windows 11、Visual Studio（WinUI / Windows App SDK、MSVC、Windows SDK 组件）及 .NET 8 SDK。
+主分支保留 C#、XAML、项目文件、MSIX 清单、图标资源及许可证，不再包含 PowerShell 构建与诊断脚本。
 
-在项目根目录运行：
+开发环境：Windows 11、Visual Studio（WinUI / Windows App SDK、MSVC、Windows SDK 组件）及 .NET 8 SDK。可打开 `UI/LightShift.csproj`、`Worker/LightShift.Worker.csproj` 和 `Core/LightShift.Core.csproj`。独立构建 UI 不会自动复制 Worker；Packaging 中的 MSIX 项目为打包模板，不是可独立构建的完整项目。
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\build.ps1
-```
+已发布 v0.2.15 的[完整对应源码及构建、签名、回归脚本](https://github.com/Yizuka17/LightShift/tree/af2656af9e0bec7d02d104c54809bc4d1031df97)仍可从历史提交获取；[实机测试说明](https://github.com/Yizuka17/LightShift/blob/af2656af9e0bec7d02d104c54809bc4d1031df97/TESTING.md)也保留在该提交中。当前主分支不再提供一键打包脚本。
 
-默认 x64，输出 dist\win-x64\LightShift.exe 与 Worker\LightShift.Worker.exe。ARM64 使用 -Platform ARM64。默认自包含部署；-FrameworkDependent 需要本机 .NET 8。保留完整输出目录，不要单独移动 EXE。也可打开 UI/LightShift.csproj，但独立构建 UI 不会复制 Worker。
+## 已知限制
 
-### 构建 MSIX
-
-关闭 LightShift 设置窗口及 Worker 后：
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\build-msix.ps1 -InstallAndTest
-```
-
-脚本使用 SDK 原生 MSIX 构建、签名并执行安装版隔离回归。通过后输出 dist\msix 下的发布件。省略 -InstallAndTest 可以只构建候选包；-TestCandidate 可测试已有候选包。请勿将 PFX、私钥、签名密码或个人测试报告提交至仓库。同一个 MSIX 版本不应重复发布不同内容；重新构建并安装时如遇 0x80073CFB，应提升版本号。
-
-## 测试与限制
-
-参见 [TESTING.md](TESTING.md)。v0.2.14 已进行 Windows 实机验收；v0.2.15 为后续版本号调整并通过安装版隔离回归。不同 Windows 版本上的行为仍需验证。
+v0.2.14 已进行 Windows 实机验收；v0.2.15 为后续版本号调整并通过安装版隔离回归。不同 Windows 版本上的行为仍需验证。
 
 Night Light CloudStore 使用未公开的 Bond CompactBinary 格式，系统更新可能改变其结构。系统级主题刷新可能短暂卡顿；特殊光标方案可能需调整。禁用工具保留当前主题与光标。实际功耗需单独测量。
 
