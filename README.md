@@ -2,64 +2,64 @@
 
 轻量 Windows 11 深浅色切换器 · WinUI 3 设置界面 + 独立无界面 .NET 后台。
 
+## 安装
+
+从 [Releases](https://github.com/Yizuka17/LightShift/releases) 下载对应架构的 MSIX 安装包和公开签名证书（CER）。请先确认来源及证书身份。如果使用自签名证书，需要在管理员 PowerShell 中将其导入本机 TrustedPeople；安装后可以从 Windows 设置卸载应用。
+
+```powershell
+Import-Certificate -FilePath .\LightShift.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
+Add-AppxPackage -Path .\LightShift_0.2.15.0_x64.msix
+```
+
+首次启动默认关闭自动切换；配置后启用并保存。避免与其他自动主题切换器同时运行。
+
+## 功能
+
+- 位置服务：由前台 WinUI 获取 Windows 位置，缓存坐标，后台无需持续定位。移动到新城市时手动更新位置。
+- 手动经纬度：本地 NOAA 近似算法计算太阳升落，东经/北纬为正。按 Windows 时区显示，支持极昼极夜、跨日及夏令时。
+- 跟随 Windows 夜间模式：跟随实际开启/关闭状态（包含计划和手动切换），不修改 Night Light 本身。
+- Windows 与应用模式独立配置：不改、跟随、始终浅色、始终深色、反向。支持已安装的浅色/深色光标方案。
+- 独立 Worker；关闭设置界面后不驻留 WinUI，无需托盘。MSIX 登录启动使用 Windows StartupTask。
+- 日出日落等待下一次切换时刻；夜间模式通过 CloudStore 注册表事件驱动，正常监听最多等待 300 秒，监听覆盖不足或读取/应用出错时 10 秒重试。电源恢复、会话屏幕状态和时间变化通知触发重新计算；不主动唤醒电脑。
+- 仅在目标注册表值变化时写入，使用有超时的主题广播；不重启 Explorer、不强刷 DWM、不修改壁纸。
+- Worker 日志记录版本、PID、唤醒原因、读取源、等待策略和结果，不记录经纬度；保留 worker.log 与 worker.log.old（各约 256 KiB）。
+
 ## 构建与运行
 
-Windows 11，Visual Studio（安装 Windows 应用 SDK / WinUI 开发组件、MSVC 和 Windows SDK），.NET 8 SDK。
+需要 Windows 11、Visual Studio（WinUI / Windows App SDK、MSVC、Windows SDK 组件）及 .NET 8 SDK。
+
 在项目根目录运行：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-默认 x64，生成 `dist\win-x64\LightShift.exe` 与 `Worker\LightShift.Worker.exe`。ARM64 用 `-Platform ARM64`。默认自包含部署（体积较大，不代表常驻内存大）；`-FrameworkDependent` 需要本机 .NET 8。请保留完整输出目录，不要单独移动 EXE。若已运行旧版，请先退出 UI 并关闭自动切换再构建。首次启动默认关闭自动切换，配置后勾选并保存。可直接用 Visual Studio 打开 UI/LightShift.csproj；独立构建 UI 不会复制 worker，完整运行请使用 build.ps1。
+默认 x64，输出 dist\win-x64\LightShift.exe 与 Worker\LightShift.Worker.exe。ARM64 使用 -Platform ARM64。默认自包含部署；-FrameworkDependent 需要本机 .NET 8。保留完整输出目录，不要单独移动 EXE。也可打开 UI/LightShift.csproj，但独立构建 UI 不会复制 Worker。
 
-## 功能
+### 构建 MSIX
 
-- 位置服务：由前台 WinUI 获取 Windows 位置，缓存坐标，后台无需持续定位。移动到新城市时手动更新位置。
-- 手动经纬度：本地 NOAA 近似算法计算太阳升落，东经/北纬为正。按 Windows 时区显示，支持极昼极夜、跨日及夏令时。两个日出日落选项均为白天浅色、夜间深色。
-- 跟随 Windows 夜间模式：跟随实际开启/关闭状态（包含计划和手动切换），不修改 Night Light 本身。设置页跳转 `ms-settings:nightlight`。
-- 个性化：Windows 模式与应用模式分别支持不改、跟随、始终浅色、始终深色、反向。光标支持从已安装方案中选择浅色/深色时段的方案或不改；不额外修改辅助功能指针颜色或大小。
-- 后台独立运行；关闭 UI 即释放 WinUI。MSIX 版登录启动使用 Windows StartupTask（非系统服务），可关闭。
-- 日出日落采用等待下一次切换时刻；夜间模式监听 CloudStore 变更，失败时低频重试。PowerModeChanged、原生电源恢复/会话屏幕状态通知和 TimeChanged 唤醒后台重新计算；另有最长五分钟的低频兜底检查，不会主动唤醒电脑。休眠后 Windows 是否及时送达恢复事件仍需实机验证。
-- 注册表只在目标值变化时写入，使用有超时的主题广播；不重启 Explorer、不强刷 DWM、不设置壁纸、不进行网络请求。系统级刷新仍有可能短暂卡顿。
-
-## 已知限制 / 验证
-
-当前为源码交付；生成环境是 Linux，没有 Windows SDK、.NET SDK 或 Windows 11 实机，尚未执行编译及真实系统验证。`Tests` 提供可执行的太阳计算、主题映射和 Night Light 二进制解析测试；build.ps1 会在编译前执行。WinUI XAML 和 Windows API 仍需实机测试。Night Light CloudStore 采用未公开的 Bond CompactBinary 格式，若 Experimental 版本变更结构，程序将提示无法读取而不是猜测状态或写入 CloudStore。当前实现只支持已知结构，特殊光标方案可能需调整。
-
-建议验证：关闭其他主题切换工具，打开任务管理器观察 Worker，关闭 UI；手动切换夜间模式；分别测试插电/电池/睡眠唤醒；开启 Energy Star X 前后比较反应；测试不同主题和光标方案。禁用本工具保留当前主题与光标，不会强行恢复默认。若需清理启动项，运行 `uninstall-startup.ps1`；配置目录 `%LOCALAPPDATA%\LightShift` 可在退出后台后手动删除。
-
-## 技术参考
-
-- Windows App SDK 1.8.12: https://github.com/microsoft/WindowsAppSDK/releases
-- Windows 地理位置 API: https://learn.microsoft.com/en-us/windows/apps/develop/maps-and-location/get-location
-- Windows Settings URI: https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings
-- Night Light 逆向格式参考: https://github.com/kvnxiao/win-nightlight-cli/blob/main/docs/nightlight-registry-format.md
-- NOAA solar calculations: https://gml.noaa.gov/grad/solcalc/calcdetails.html
-
-## v0.2.10：SDK 原生 MSIX 构建（候选版）
-
-保留原生 NavigationView、独立 Worker、所有现有功能及非打包 Smoke Test。此前手动将非打包发布目录封入 MSIX 的方式已停止使用。`build-msix.ps1` 在 `dist/.native-msix-x64` 中生成独立的 MSIX 项目，SDK 负责构建应用资源及图标索引。Worker 作为独立发布的附加 payload 加入包，而非第二个应用入口。包中必须同时包含应用 `resources.pri`、App.xbf 资源、Worker 及 28 个透明无底板图标变体，否则阻止签名/测试。此双进程 payload 方案仍须在 Windows SDK 实测；微软的 Single-project MSIX 不承诺支持多个独立可执行项目。
+关闭 LightShift 设置窗口及 Worker 后：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build-msix.ps1 -InstallAndTest
 ```
 
-此命令构建、签名、安装候选包并运行安装版隔离回归测试。仅通过后才复制为 `dist\msix\LightShift_0.2.10.0_x64.msix`。同包名、同发布者，正常情况下覆盖旧版本。测试失败则保留候选包和日志供诊断，不生成已验证的发布件。若只想先编译而不升级，省略 `-InstallAndTest`；已有候选包用 `-TestCandidate` 安装并测试。不再接受旧版 `-SkipBuild`，因为非打包 EXE 不能当作正式包的输入。构建前关闭 LightShift UI 和 Worker；请确保旧 ADM 不再运行以避免后续实机主题竞争。若证书尚未受信任，先审查 `dist\msix\LightShift.cer`，自行选择在管理员 PowerShell 中导入 TrustedPeople，再执行 `-TestCandidate`。不自动修改信任存储。
+脚本使用 SDK 原生 MSIX 构建、签名并执行安装版隔离回归。通过后输出 dist\msix 下的发布件。省略 -InstallAndTest 可以只构建候选包；-TestCandidate 可测试已有候选包。请勿将 PFX、私钥、签名密码或个人测试报告提交至仓库。同一个 MSIX 版本不应重复发布不同内容；重新构建并安装时如遇 0x80073CFB，应提升版本号。
 
-需要 Visual Studio MSBuild（推荐）或支持 SDK MSIX 任务的 dotnet MSBuild、Windows SDK 及 .NET 8。脚本保存 `native-msix.binlog`、`package-resources.xml`、回归报告。首次生成 ADM 图标需要网络。本机未能执行 Windows 编译、安装或测试；透明图标最终显示、位置权限、注册表实际变更、登录及睡眠唤醒仍需实机验证。
+## 测试与限制
 
-## v0.2.2
-参见 PATCH-0.2.2.md。
+参见 [TESTING.md](TESTING.md)。v0.2.14 已进行 Windows 实机验收；v0.2.15 为后续版本号调整并通过安装版隔离回归。不同 Windows 版本上的行为仍需验证。
 
-## v0.2.9
+Night Light CloudStore 使用未公开的 Bond CompactBinary 格式，系统更新可能改变其结构。系统级主题刷新可能短暂卡顿；特殊光标方案可能需调整。禁用工具保留当前主题与光标。实际功耗需单独测量。
 
-恢复原生 NavigationView，等待 Loaded 后再选择默认页面；标题栏融入应用背景，紧凑设置卡片，自启动使用 ToggleSwitch，保存栏固定在底部。保留实际验证过的 LightShift.pri 文件复制方法，并在 MSIX 打包前执行完整 smoke gate。
+## 技术参考
 
-实机夜间模式、真实主题/光标注册表、后台 CPU 和内存观测：见 TESTING.md 的 live integration。真实位置授权、登录启动、物理唤醒跨时段、无底板任务栏图标仍需单独验证。不要把模拟 PASS 当作实机 PASS。
+- Windows App SDK: https://github.com/microsoft/WindowsAppSDK/releases
+- Windows 位置 API: https://learn.microsoft.com/en-us/windows/apps/develop/maps-and-location/get-location
+- Windows Settings URI: https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings
+- Night Light 格式参考: https://github.com/kvnxiao/win-nightlight-cli/blob/main/docs/nightlight-registry-format.md
+- NOAA solar calculations: https://gml.noaa.gov/grad/solcalc/calcdetails.html
 
-## v0.2.14 发布候选版
+## 许可证
 
-- 夜间模式正常事件监听下最多等待 300 秒，实际读取的数据源没有对应父键监听或读取/应用出错时 10 秒重试。保留系统恢复/配置重载唤醒。
-- Worker 日志 `worker.log` / `worker.log.old`（各 256 KiB 左右）记录版本、PID、事件来源、读取源、等待策略、评估耗时和结果；不记录实际经纬度。周期协调可能检查系统设置，但未改变的注册表值不会重复写入。
-- 此候选版需重新通过 Windows 实机验收；0.2.12/0.2.13 的实测结果不自动继承。参见 PATCH-0.2.14.md。
+[GPL-3.0](LICENSE)。LightShift 为独立项目，与 Auto Dark Mode 无隶属关系。图标来源及第三方许可见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
