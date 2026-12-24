@@ -43,6 +43,18 @@ public sealed partial class MainWindow
             return r.GetProperty("Dark").GetBoolean()==dark&&V("Windows")==windows&&V("Apps")==apps&&p.GetProperty("Cursor").GetString()==cursor&&p.GetProperty("Wallpaper").GetString()==wallpaper&&V("WallpaperPosition")== (int?)fit;
         }catch{return false;}
     }
+    static bool PreviewHasOriginalRatio(Microsoft.UI.Xaml.Controls.Image image)
+    {
+        if(image.Source is not Microsoft.UI.Xaml.Media.Imaging.BitmapImage bitmap || bitmap.PixelWidth<=0 || bitmap.PixelHeight<=0 ||
+            image.Visibility!=Visibility.Visible || image.Stretch!=Stretch.Uniform || image.ActualWidth<=0 || image.ActualHeight<=0)
+            return false;
+        double ratio=(double)bitmap.PixelWidth/bitmap.PixelHeight;
+        var preview=(FrameworkElement)VisualTreeHelper.GetParent(image);
+        App.Log($"Preview: {bitmap.PixelWidth}x{bitmap.PixelHeight} -> {image.ActualWidth:F1}x{image.ActualHeight:F1}; frame content {preview.ActualWidth:F1}x{preview.ActualHeight:F1}");
+        return Math.Abs(image.ActualWidth/image.ActualHeight/ratio-1)<0.02 &&
+            Math.Abs(preview.ActualWidth-image.ActualWidth)<2 && Math.Abs(preview.ActualHeight-image.ActualHeight)<2 &&
+            image.ActualWidth<=288.5 && image.ActualHeight<=220.5;
+    }
     async Task RunSmokeAsync()
     {
         try{
@@ -62,11 +74,22 @@ public sealed partial class MainWindow
             WallpaperMode.SelectedIndex=(int)ThemeMode.Follow;WallpaperFit.SelectedIndex=(int)WallpaperPosition.Fill;
             // Real image decode and preview, with isolated files and no shell wallpaper changes.
             string dayWallpaper=Path.Combine(Settings.Folder,"day.png"),nightWallpaper=Path.Combine(Settings.Folder,"night.png");
-            File.WriteAllBytes(dayWallpaper,Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJ0lEQVR4nGM0mXGbYSAA04DYOmrxqMWjFo9aPGrxqMWjFo9aPCAAAGIrAc/lsPvDAAAAAElFTkSuQmCC"));
-            File.WriteAllBytes(nightWallpaper,Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJ0lEQVR4nGMUV7ZlGAjANCC2jlo8avGoxaMWj1o8avGoxaMWDwgAACqnAJ8qlCMbAAAAAElFTkSuQmCC"));
+            File.WriteAllBytes(dayWallpaper,Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAASwAAADICAIAAADdvUsCAAABsUlEQVR42u3TQQ0AAAjEsJODWCQiBhk8aFIFS5bqAQ5FAjAhmBAwIZgQMCGYEDAhmBAwIZgQMCGYEDAhmBAwIZgQMCGYEDAhmBAwIZgQMCGYEDAhmBAwIZgQMCGYEDAhmBAwIZgQMCGYEDAhmBAwIZgQMCGYEDAhmBAwIZgQMCGYEDAhmBAwIZgQMCGYEDAhmBAwIZgQMCGYEDAhmBAwIZgQTKgCmBBMCJgQTAiYEEwImBBMCJgQTAiYEEwImBBMCJgQTAiYEEwImBBMCJgQTAiYEEwImBBMCJgQTAiYEEwImBBMCJgQTAiYEEwImBBMCJgQTAiYEEwImBBMCJgQTAiYEEwImBBMCJgQTAiYEEwImBBMCJgQTAiYEEwImBBMCJgQTAgmVAFMCCYETAgmBEwIJgRMCCYETAgmBEwIJgRMCCYETAgmBEwIJgRMCCYETAgmBEwIJgRMCCYETAgmBEwIJgRMCCYETAgmBEwIJgRMCCYETAgmBEwIJgRMCCYETAgmBEwIJgRMCCYETAgmBEwIJgRMCCYETAgmBEwIJgRMCCYETAgmBBMCJgQTAiaEnxY1w0tz5a30OAAAAABJRU5ErkJggg=="));
+            File.WriteAllBytes(nightWallpaper,Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAUAAAAC0CAIAAABqhmJGAAABk0lEQVR42u3TAQkAAAzDsMm52Eu8mOsYBKKg0MweUCoSgIEBAwMGBgMDBgYMDBgYDAwYGDAwGBgwMGBgwMBgYMDAgIEBA4OBAQMDBgYDAwYGDAwYGAwMGBgwMGBgMDBgYMDAYGDAwICBAQODgQEDAwYGA6sABgYMDBgYDAwYGDAwYGAwMGBgwMBgYMDAgIEBA4OBAQMDBgYMDAYGDAwYGAwMGBgwMGBgMDBgYMDAgIHBwICBAQODgQEDAwYGDAwGBgwMGBgMDBgYMDBgYDAwYGDAwICBwcCAgQEDg4EBAwMGBgwMBgYMDBgYMDAYGDAwYGAwMGBgwMCAgcHAgIEBAwMGBgMDBgYMDAYGDAwYGDAwGBgwMGBgMDBgYMDAgIHBwICBAQMDBgYDAwYGDAwGBgwMGBgwMBgYMDBgYMDAYGDAwICBwcCAgQEDAwYGAwMGBgwMBlYBDAwYGDAwGBgwMGBgwMBgYMDAgIHBwICBAQMDBgYDAwYGDAwYGAwMGBgwMBgYMDBgYMDAYGDAwICBAQNDtwcljqSSEwteSAAAAABJRU5ErkJggg=="));
             SetWallpaperPath(false,dayWallpaper);SetWallpaperPath(true,nightWallpaper);
             await LoadWallpaperPreviewsAsync();
             CheckSmoke(lightWallpaperImage.Source is Microsoft.UI.Xaml.Media.Imaging.BitmapImage dayImage&&dayImage.PixelWidth>0&&darkWallpaperImage.Source is Microsoft.UI.Xaml.Media.Imaging.BitmapImage nightImage&&nightImage.PixelWidth>0,"real wallpaper thumbnails decoded");
+            await Task.Delay(250);
+            CheckSmoke(PreviewHasOriginalRatio(lightWallpaperImage),"3:2 wallpaper preview uses original aspect ratio and tight frame");
+            CheckSmoke(PreviewHasOriginalRatio(darkWallpaperImage),"16:9 wallpaper preview uses original aspect ratio and tight frame");
+            string portraitWallpaper=Path.Combine(Settings.Folder,"portrait.png");
+            File.WriteAllBytes(portraitWallpaper,Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAMgAAAEsCAIAAAAJmGvpAAACI0lEQVR42u3SQQkAAAgEwYtjWCMaxhKCn4FJsGyqB85FAoyFsTAWGAtjYSwwFsbCWGAsjIWxwFgYC2OBsTAWxgJjYSyMBcbCWBgLjIWxMBYYC2NhLDAWxsJYYCyMhbHAWBgLY4GxMBbGAmNhLIwFxsJYGAuMhbEwFhgLY2EsMBbGwlhgLIyFscBYGAtjgbEwFsYCY2EsjAXGwlgYC4yFsTAWGAtjYSwwFsbCWGAsjIWxwFgYC2NhLBUwFsbCWGAsjIWxwFgYC2OBsTAWxgJjYSyMBcbCWBgLjIWxMBYYC2NhLDAWxsJYYCyMhbHAWBgLY4GxMBbGAmNhLIwFxsJYGAuMhbEwFhgLY2EsMBbGwlhgLIyFscBYGAtjgbEwFsYCY2EsjAXGwlgYC4yFsTAWGAtjYSwwFsbCWGAsjIWxwFgYC2OBsTAWxsJYKmAsjIWxwFgYC2OBsTAWxgJjYSyMBcbCWBgLjIWxMBYYC2NhLDAWxsJYYCyMhbHAWBgLY4GxMBbGAmNhLIwFxsJYGAuMhbEwFhgLY2EsMBbGwlhgLIyFscBYGAtjgbEwFsYCY2EsjAXGwlgYC4yFsTAWGAtjYSwwFsbCWGAsjIWxwFgYC2OBsTAWxgJjYSyMhbEkwFgYC2OBsTAWxgJjYSyMBcbCWBgLjIWxMBYYC2NhLDAWxsJYYCyMhbHAWBgLY4GxMBbGAmNhLIwFxsJYGAuMhbEwFhiLfwvzPUtzXhsliAAAAABJRU5ErkJggg=="));
+            SetWallpaperPath(false,portraitWallpaper);await LoadWallpaperPreviewAsync(false);await Task.Delay(250);
+            CheckSmoke(PreviewHasOriginalRatio(lightWallpaperImage),"2:3 portrait wallpaper preview fits without cropping");
+            SetWallpaperPath(false,"");RenderWallpaper(false,null,"");await Task.Delay(100);
+            CheckSmoke(lightWallpaperImage.Visibility==Visibility.Collapsed&&lightWallpaperHint.Visibility==Visibility.Visible,"empty wallpaper preview restores placeholder");
+            SetWallpaperPath(false,dayWallpaper);await LoadWallpaperPreviewAsync(false);await Task.Delay(150);
+            CheckSmoke(PreviewHasOriginalRatio(lightWallpaperImage),"wallpaper preview updates its aspect ratio again");
             Nav.SelectedItem=scheduleButton;await Task.Delay(250);CheckSmoke(SchedulePage.Visibility==Visibility.Visible && ((Nav.SelectedItem as Microsoft.UI.Xaml.Controls.NavigationViewItem)?.Tag as string == "schedule"),"return to schedule");
             EnabledSwitch.IsOn=true;LoginSwitch.IsOn=true;
             CoordinateRadio.IsChecked=true;CheckSmoke(CoordinatePanel.Visibility==Visibility.Visible&&LocationPanel.Visibility==Visibility.Collapsed,"coordinate mode UI");

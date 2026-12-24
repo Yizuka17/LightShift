@@ -18,7 +18,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>LightShift</AssemblyName>
-    <Version>0.3.2</Version>
+    <Version>0.3.3</Version>
     <AppxAutoIncrementPackageRevision>false</AppxAutoIncrementPackageRevision>
     <PublishTrimmed>false</PublishTrimmed>
     <PublishSingleFile>false</PublishSingleFile>

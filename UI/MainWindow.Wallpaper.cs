@@ -29,15 +29,19 @@ public sealed partial class MainWindow
     UIElement BuildWallpaperCard(bool dark)
     {
         string label=dark?"深色壁纸":"浅色壁纸";
-        var image=new Image { Stretch=Stretch.UniformToFill, HorizontalAlignment=HorizontalAlignment.Stretch, VerticalAlignment=VerticalAlignment.Stretch };
+        var image=new Image { Stretch=Stretch.Uniform, MaxWidth=288, MaxHeight=220,
+            HorizontalAlignment=HorizontalAlignment.Left, VerticalAlignment=VerticalAlignment.Top, Visibility=Visibility.Collapsed };
         AutomationProperties.SetName(image,label+"预览");
         AutomationProperties.SetAutomationId(image,dark?"LightShiftDarkWallpaperPreview":"LightShiftLightWallpaperPreview");
         var hint=Text("未选择图片");
         hint.HorizontalAlignment=HorizontalAlignment.Center; hint.VerticalAlignment=VerticalAlignment.Center;
-        var preview=new Grid { Height=160, Background=new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+        hint.Margin=new Thickness(24);
+        // Only bound the image size; the preview's desired size follows its intrinsic aspect ratio.
+        // No forced aspect ratio, minimum width or fixed height can crop a chosen image.
+        var preview=new Grid();
         preview.Children.Add(image); preview.Children.Add(hint);
         var frame=new Border { Child=preview, CornerRadius=new CornerRadius(8), BorderThickness=new Thickness(1),
-            BorderBrush=new SolidColorBrush(Microsoft.UI.Colors.Gray), MaxWidth=288, HorizontalAlignment=HorizontalAlignment.Left, MinWidth=220 };
+            BorderBrush=new SolidColorBrush(Microsoft.UI.Colors.Gray), HorizontalAlignment=HorizontalAlignment.Left };
         var browse=new Button { Content="浏览照片" };
         AutomationProperties.SetName(browse,"浏览"+label);
         browse.Click+=async (_,_)=>await PickWallpaperAsync(dark);
@@ -56,7 +60,9 @@ public sealed partial class MainWindow
     {
         var image=dark?darkWallpaperImage:lightWallpaperImage;
         var note=dark?darkWallpaperHint:lightWallpaperHint;
-        image.Source=bitmap;note.Text=hint;note.Visibility=bitmap is null?Visibility.Visible:Visibility.Collapsed;
+        image.Source=bitmap;
+        image.Visibility=bitmap is null?Visibility.Collapsed:Visibility.Visible;
+        note.Text=hint;note.Visibility=bitmap is null?Visibility.Visible:Visibility.Collapsed;
     }
     static async Task<BitmapImage> DecodeWallpaperAsync(IRandomAccessStream stream)
     {
