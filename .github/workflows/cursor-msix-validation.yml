@@ -1,0 +1,29 @@
+name: Windows system cursor and MSIX validation
+on:
+  push:
+    branches: [test/cursor-system-theme-0.3.1]
+permissions:
+  contents: read
+jobs:
+  msix:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Create synthetic wallpaper fixtures
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          foreach ($kind in @('dark','light')) {
+            $bmp = [Drawing.Bitmap]::new(1920,1080)
+            $g = [Drawing.Graphics]::FromImage($bmp)
+            $color = if($kind -eq 'dark'){[Drawing.Color]::MidnightBlue}else{[Drawing.Color]::LemonChiffon}
+            try {$g.Clear($color);$bmp.Save((Join-Path $env:RUNNER_TEMP "$kind.png"),[Drawing.Imaging.ImageFormat]::Png)} finally {$g.Dispose();$bmp.Dispose()}
+          }
+      - name: Build sign install and test actual cursor and wallpaper
+        shell: pwsh
+        run: |
+          ./validation/Test-Msix.ps1 -SourceRoot $env:GITHUB_WORKSPACE -DarkWallpaper (Join-Path $env:RUNNER_TEMP 'dark.png') -LightWallpaper (Join-Path $env:RUNNER_TEMP 'light.png') -SmokeRounds 3 -Rounds 2 -ProductionIdentity
