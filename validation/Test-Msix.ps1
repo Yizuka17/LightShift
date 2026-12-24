@@ -245,22 +245,21 @@ public static class LightShiftMsixNative {
     Write-Host "LIVE PASS: $($Rounds*2) actual scheduled transitions, Worker PID $testWorkerId unchanged"
     # Real cursor verification, on the disposable Windows CI desktop only.
     # Read installed cursor schemes without expanding registry strings until checking files.
-    $list=@()
-    foreach($schemesKey in @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Control Panel\Cursors\Schemes','HKCU:\Control Panel\Cursors\Schemes')){
-        if(!(Test-Path $schemesKey)){continue}
-        $key=Get-Item $schemesKey
-        foreach($n in $key.GetValueNames()){
-            $raw=$key.GetValue($n,$null,[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
-            if($raw -isnot [string] -or !$n){continue}
-            $values=@($raw.Split(',') | ForEach-Object {$_.Trim().Trim('"')})
-            if($values.Count -lt 15 -or $values.Count -gt 17 -or !$values[0]){continue}
-            if(@($values | Where-Object {$_ -and !(Test-Path ([Environment]::ExpandEnvironmentVariables($_)) -PathType Leaf)}).Count){continue}
-            $list+=@{Name=$n;Arrow=[Environment]::ExpandEnvironmentVariables($values[0])}
-        }
+    # CI Windows Server images may contain .cur files but no registered schemes.
+    # Register two explicit test schemes from actual system cursor files in this disposable runner.
+    $files=@(Get-ChildItem "$env:WINDIR\Cursors" -Filter '*.cur' -File -Force | Sort-Object Name)
+    if($files.Count -lt 2){throw 'No two physical .cur files on this runner'}
+    $cursorDir=Join-Path $env:RUNNER_TEMP 'LightShiftCursorFixtures'
+    New-Item -ItemType Directory -Path $cursorDir -Force | Out-Null
+    $a=@{Name='LightShift CI Light';Arrow=$files[0].FullName}
+    $b=@{Name='LightShift CI Dark';Arrow=$files[1].FullName}
+    $schemeKey='HKCU:\Control Panel\Cursors\Schemes'
+    New-Item -Path $schemeKey -Force | Out-Null
+    foreach($scheme in @($a,$b)){
+        $values=(@($scheme.Arrow)*17) -join ','
+        New-ItemProperty -Path $schemeKey -Name $scheme.Name -PropertyType String -Value $values -Force|Out-Null
+        Write-Host "Registered temporary CI scheme: $($scheme.Name): $($scheme.Arrow)"
     }
-    $a=$list|Select-Object -First 1
-    $b=$list|Where-Object {$_.Name -ne $a.Name -and $_.Arrow -ne $a.Arrow}|Select-Object -First 1
-    if(!$a -or !$b){throw 'Need two distinct installed cursor schemes'}
     $themeKey='HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
     $settings.WallpaperMode=0;$settings.CursorMode=1;$settings.LightCursor=$a.Name;$settings.DarkCursor=$b.Name;$settings.Latitude=$null;$settings.Longitude=$null
     Save-TestSettings $settings;$null=$event.Set()

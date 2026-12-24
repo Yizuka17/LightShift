@@ -128,7 +128,7 @@ public sealed partial class MainWindow
         App.Log("BuildUi: personalization");
         PersonalPage = Stack(10); PersonalPage.Visibility = Visibility.Collapsed;
         WindowsMode = Combo("Windows 模式"); AppsMode = Combo("应用模式");
-        LightCursor = Combo("浅色时段"); DarkCursor = Combo("深色时段");
+        LightCursor = Combo("浅色光标方案"); DarkCursor = Combo("深色光标方案");
         Add(PersonalPage, Heading("个性化",true), Text("分别指定 Windows、应用、光标和桌面背景的切换行为。"),
             Card(WindowsMode, Text("任务栏、开始菜单及支持系统主题的组件。"), AppsMode, Text("遵循 Windows 应用主题设置的应用。")),
             Heading("鼠标光标"), Card(CursorMode = Combo("光标切换方式"), LightCursor, DarkCursor,
