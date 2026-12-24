@@ -1,0 +1,52 @@
+name: Windows validation (LightShift 0.3.0)
+on:
+  push:
+    branches: [test/wallpaper-cursor-0.3.0]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Core and native registry regression
+        run: dotnet run --project Tests/LightShift.Tests.csproj -c Release
+      - name: Publish Worker and WinUI
+        shell: pwsh
+        run: |
+          $dest = Join-Path $env:RUNNER_TEMP 'LightShiftValidation'
+          dotnet publish UI/LightShift.csproj -c Release -r win-x64 -p:Platform=x64 --self-contained true -o "$dest"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet publish Worker/LightShift.Worker.csproj -c Release -r win-x64 --self-contained true -o "$dest\Worker"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Isolated WinUI and Worker smoke (interactive session only)
+        shell: pwsh
+        run: |
+          if (-not [Environment]::UserInteractive) {
+            Write-Host "SKIP: Hosted runner has no interactive Windows desktop."
+            exit 0
+          }
+          $dest = Join-Path $env:RUNNER_TEMP 'LightShiftValidation'
+          $p = Start-Process "$dest\LightShift.exe" --smoke-test -PassThru
+          $root = Join-Path $env:LOCALAPPDATA 'LightShift\Smoke'
+          try {
+            $until = (Get-Date).AddMinutes(3)
+            do {
+              $log = Get-ChildItem $root -Filter startup.log -Recurse -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+              if ($log) {
+                $content = Get-Content $log.FullName -Raw
+                if ($content -match 'SMOKE PASS') { Write-Host $content; exit 0 }
+                if ($content -match 'SMOKE FAIL') { Write-Host $content; throw "Smoke failed" }
+              }
+              if ($p.HasExited) { throw "UI exited before smoke result" }
+              Start-Sleep -Seconds 2
+            } while ((Get-Date) -lt $until)
+            if ($log) { Get-Content $log.FullName }
+            throw "Timed out waiting for smoke result"
+          } finally {
+            if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+          }
