@@ -14,7 +14,7 @@ public sealed partial class MainWindow
     RadioButton LocationRadio = null!, CoordinateRadio = null!, NightRadio = null!;
     TextBlock LocationText = null!, NightHint = null!, StatusText = null!;
     TextBox LatitudeBox = null!, LongitudeBox = null!;
-    ComboBox WindowsMode = null!, AppsMode = null!, LightCursor = null!, DarkCursor = null!;
+    ComboBox WindowsMode = null!, AppsMode = null!, LightCursor = null!, DarkCursor = null!, CursorMode = null!, WallpaperMode = null!, WallpaperFit = null!;
     InfoBar Message = null!;
     Button SaveButton = null!;
     NavigationView Nav = null!;
@@ -129,10 +129,14 @@ public sealed partial class MainWindow
         PersonalPage = Stack(10); PersonalPage.Visibility = Visibility.Collapsed;
         WindowsMode = Combo("Windows 模式"); AppsMode = Combo("应用模式");
         LightCursor = Combo("浅色时段"); DarkCursor = Combo("深色时段");
-        Add(PersonalPage, Heading("个性化",true), Text("分别指定 Windows、应用和光标的切换行为。"),
+        Add(PersonalPage, Heading("个性化",true), Text("分别指定 Windows、应用、光标和桌面背景的切换行为。"),
             Card(WindowsMode, Text("任务栏、开始菜单及支持系统主题的组件。"), AppsMode, Text("遵循 Windows 应用主题设置的应用。")),
-            Heading("鼠标光标"), Card(LightCursor, DarkCursor, Text("从 Windows 已安装的光标方案中选择；不更改可保留当前方案。"),
-            Link("鼠标指针设置", "ms-settings:easeofaccess-mousepointer")));
+            Heading("鼠标光标"), Card(CursorMode = Combo("光标切换方式"), LightCursor, DarkCursor,
+            Text("独立于 Windows 和应用主题；可从已安装的方案中选择。"),
+            Link("鼠标指针设置", "ms-settings:easeofaccess-mousepointer")),
+            Heading("桌面背景"), Card(WallpaperMode = Combo("壁纸切换方式"),
+            Text("选择两张照片。未选择图片的时段保留当前壁纸。"),
+            BuildWallpaperCard(false), BuildWallpaperCard(true), WallpaperFit = Combo("选择桌面图像的适应方式")));
         grid.Children.Add(PersonalPage);
 
         App.Log("BuildUi: footer");

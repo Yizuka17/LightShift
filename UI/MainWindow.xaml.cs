@@ -31,6 +31,7 @@ public sealed partial class MainWindow : Window
         try{config=Settings.Load();}catch(Exception ex){Show("读取配置失败："+ex.Message,InfoBarSeverity.Error);}
         App.Log("Binding theme controls");
         WindowsMode.ItemsSource=themeLabels;AppsMode.ItemsSource=themeLabels;
+        BindWallpaperControls();
         var schemes=new List<string>{"不更改"};
         try{schemes.AddRange(Personalization.Schemes().Select(x=>x.Name));}catch(Exception ex){Show("读取光标方案失败："+ex.Message,InfoBarSeverity.Warning);}
         App.Log("Binding cursor controls");
@@ -55,6 +56,7 @@ public sealed partial class MainWindow : Window
     {
         SchedulePage.Visibility=personal?Visibility.Collapsed:Visibility.Visible;
         PersonalPage.Visibility=personal?Visibility.Visible:Visibility.Collapsed;
+        if(personal&&!wallpaperPreviewsLoaded){wallpaperPreviewsLoaded=true;_=LoadWallpaperPreviewsAsync();}
     }
     void ModeChanged(object sender,RoutedEventArgs args){if(ready)UpdatePanels();}
     void UpdatePanels(){LocationPanel.Visibility=LocationRadio.IsChecked==true?Visibility.Visible:Visibility.Collapsed;CoordinatePanel.Visibility=CoordinateRadio.IsChecked==true?Visibility.Visible:Visibility.Collapsed;NightHint.Visibility=NightRadio.IsChecked==true?Visibility.Visible:Visibility.Collapsed;}
@@ -64,7 +66,7 @@ public sealed partial class MainWindow : Window
     // The receipt deliberately contains no coordinates; the existing settings file is their only persistent home.
     async void Locate(object sender,RoutedEventArgs e)
     {
-        if(locating||saving)return;
+        if(locating||saving||pickingWallpaper)return;
         locating=true;SaveButton.IsEnabled=false;if(sender is Button b)b.IsEnabled=false;
         var request=Guid.NewGuid().ToString("N");
         var elapsed=Stopwatch.StartNew();
@@ -128,7 +130,7 @@ public sealed partial class MainWindow : Window
     async void Save(object sender,RoutedEventArgs e)=>await SaveAsync();
     async Task SaveAsync()
     {
-        if(saving||locating)return;
+        if(saving||locating||pickingWallpaper)return;
         saving=true; SaveButton.IsEnabled=false;
         try{
             var mode=NightRadio.IsChecked==true?ScheduleMode.NightLight:CoordinateRadio.IsChecked==true?ScheduleMode.Coordinates:ScheduleMode.Location;
@@ -136,7 +138,7 @@ public sealed partial class MainWindow : Window
             bool valid=Number(LatitudeBox.Text,out double lat)&Number(LongitudeBox.Text,out double lon);valid=valid&&Settings.Valid(lat,lon);
             if(enabled&&mode==ScheduleMode.Coordinates&&!valid)throw new InvalidOperationException("请输入有效的纬度和经度。");
             if(enabled&&mode==ScheduleMode.Location&&!Settings.Valid(config.LocationLatitude,config.LocationLongitude))throw new InvalidOperationException("请先获取位置，或选择手动地理坐标。");
-            var next=new Settings{Enabled=enabled,Schedule=mode,LocationLatitude=config.LocationLatitude,LocationLongitude=config.LocationLongitude,Latitude=valid?lat:config.Latitude,Longitude=valid?lon:config.Longitude,WindowsTheme=(ThemeMode)Math.Max(0,WindowsMode.SelectedIndex),AppsTheme=(ThemeMode)Math.Max(0,AppsMode.SelectedIndex),LightCursor=LightCursor.SelectedIndex>0?(string)LightCursor.SelectedItem:"",DarkCursor=DarkCursor.SelectedIndex>0?(string)DarkCursor.SelectedItem:"",StartAtLogin=LoginSwitch.IsOn==true};
+            var next=new Settings{Enabled=enabled,Schedule=mode,LocationLatitude=config.LocationLatitude,LocationLongitude=config.LocationLongitude,Latitude=valid?lat:config.Latitude,Longitude=valid?lon:config.Longitude,WindowsTheme=(ThemeMode)Math.Max(0,WindowsMode.SelectedIndex),AppsTheme=(ThemeMode)Math.Max(0,AppsMode.SelectedIndex),LightCursor=LightCursor.SelectedIndex>0?(string)LightCursor.SelectedItem:"",DarkCursor=DarkCursor.SelectedIndex>0?(string)DarkCursor.SelectedItem:"",StartAtLogin=LoginSwitch.IsOn==true,CursorMode=(ThemeMode)Math.Max(0,CursorMode.SelectedIndex),WallpaperMode=(ThemeMode)Math.Max(0,WallpaperMode.SelectedIndex),LightWallpaper=lightWallpaperPath,DarkWallpaper=darkWallpaperPath,WallpaperPosition=(WallpaperPosition)Math.Max(0,WallpaperFit.SelectedIndex)};
             if(enabled&&!File.Exists(WorkerPath))throw new FileNotFoundException("缺少后台程序，请运行 build.ps1 生成完整目录。",WorkerPath);
             var startup=App.TestMode?(enabled:next.Enabled&&next.StartAtLogin,warning:(string?)null):await SetStartup(next.Enabled&&next.StartAtLogin);
             next.StartAtLogin=startup.enabled;LoginSwitch.IsOn=startup.enabled;

@@ -3,6 +3,8 @@ using System.Security.Principal;
 namespace LightShift.Core;
 public enum ScheduleMode { Location, Coordinates, NightLight }
 public enum ThemeMode { Unchanged, Follow, Light, Dark, Reverse }
+// These values match DESKTOP_WALLPAPER_POSITION.
+public enum WallpaperPosition { Center, Tile, Stretch, Fit, Fill, Span }
 public sealed class Settings
 {
     public bool Enabled { get; set; }
@@ -13,6 +15,11 @@ public sealed class Settings
     public double? Longitude { get; set; }
     public ThemeMode WindowsTheme { get; set; } = ThemeMode.Follow;
     public ThemeMode AppsTheme { get; set; } = ThemeMode.Follow;
+    public ThemeMode CursorMode { get; set; } = ThemeMode.Follow;
+    public ThemeMode WallpaperMode { get; set; } = ThemeMode.Unchanged;
+    public string LightWallpaper { get; set; } = "";
+    public string DarkWallpaper { get; set; } = "";
+    public WallpaperPosition WallpaperPosition { get; set; } = WallpaperPosition.Fill;
     public string LightCursor { get; set; } = "";
     public string DarkCursor { get; set; } = "";
     public bool StartAtLogin { get; set; } = false;
