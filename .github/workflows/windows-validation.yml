@@ -21,6 +21,11 @@ jobs:
           $dest = Join-Path $env:RUNNER_TEMP 'LightShiftValidation'
           dotnet publish UI/LightShift.csproj -c Release -r win-x64 -p:Platform=x64 --self-contained true -o "$dest"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # The project's historical build gate copies the SDK-generated PRI explicitly.
+          $buildPri = 'UI\bin\x64\Release\net8.0-windows10.0.19041.0\win-x64\LightShift.pri'
+          if (-not (Test-Path $buildPri)) { throw 'SDK-generated LightShift.pri missing' }
+          Copy-Item $buildPri "$dest\LightShift.pri" -Force
+          if ((Get-FileHash $buildPri).Hash -ne (Get-FileHash "$dest\LightShift.pri").Hash) { throw 'PRI differs' }
           dotnet publish Worker/LightShift.Worker.csproj -c Release -r win-x64 --self-contained true -o "$dest\Worker"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Isolated WinUI and Worker smoke (interactive session only)
@@ -31,7 +36,8 @@ jobs:
             exit 0
           }
           $dest = Join-Path $env:RUNNER_TEMP 'LightShiftValidation'
-          $p = Start-Process "$dest\LightShift.exe" --smoke-test -PassThru
+          $startedAt = Get-Date
+          $p = Start-Process "$dest\LightShift.exe" -ArgumentList '--smoke-test' -WorkingDirectory $dest -PassThru
           $root = Join-Path $env:LOCALAPPDATA 'LightShift\Smoke'
           try {
             $until = (Get-Date).AddMinutes(3)
@@ -42,7 +48,12 @@ jobs:
                 if ($content -match 'SMOKE PASS') { Write-Host $content; exit 0 }
                 if ($content -match 'SMOKE FAIL') { Write-Host $content; throw "Smoke failed" }
               }
-              if ($p.HasExited) { throw "UI exited before smoke result" }
+              if ($p.HasExited) {
+                Write-Host "UI exit code: $($p.ExitCode)"
+                if ($log) { Get-Content $log.FullName }
+                Get-WinEvent -FilterHashtable @{LogName='Application';StartTime=$startedAt} -ErrorAction SilentlyContinue | Where-Object {$_.ProviderName -in 'Application Error','.NET Runtime','Windows Error Reporting'} | Select-Object -First 10 | Format-List TimeCreated,ProviderName,Id,Message
+                throw "UI exited before smoke result"
+              }
               Start-Sleep -Seconds 2
             } while ((Get-Date) -lt $until)
             if ($log) { Get-Content $log.FullName }
