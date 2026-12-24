@@ -17,6 +17,8 @@ internal static class Program
         string wake="startup", previousWatch="", previousThemeWatch="";
         string? appliedCursor=null;
         DateTime lastCursorApply=DateTime.MinValue;
+        Personalization.WallpaperPlan? appliedWallpaper=null;
+        DateTime lastWallpaperApply=DateTime.MinValue;
         bool? previousDark=null;
         Personalization.ThemePlan? appliedPlan=null;
         DateTime lastApply=DateTime.MinValue;
@@ -30,9 +32,9 @@ internal static class Program
                 bool needsSchedule=Personalization.RequiresSchedule(s);
                 bool followsSystem=Personalization.NeedsSystemTheme(s);
                 bool nightMode=!Settings.IsTest&&needsSchedule&&s.Schedule==ScheduleMode.NightLight;
-                string themeInfo="cursor does not follow system";
+                string themeInfo="no asset follows system";
                 using var themeWatch=!Settings.IsTest&&followsSystem?WatchParent(Personalization.ThemeKey+@"\Value",true,out themeInfo):null;
-                if(themeInfo!=previousThemeWatch){Log("cursor theme watcher: "+themeInfo);previousThemeWatch=themeInfo;}
+                if(themeInfo!=previousThemeWatch){Log("system asset theme watcher: "+themeInfo);previousThemeWatch=themeInfo;}
                 string modernInfo="not in Night Light mode",legacyInfo=modernInfo;
                 using var modern=nightMode?WatchParent(NightLight.StatePath,true,out modernInfo):null;
                 using var legacy=nightMode?WatchParent(NightLight.LegacyPath,modern is null,out legacyInfo):null;
@@ -46,7 +48,7 @@ internal static class Program
                 try{
                     bool dark; string description;
                     if(!needsSchedule){
-                        dark=false;description="无需时段计划；光标可独立跟随 Windows 系统主题";
+                        dark=false;description="无需时段计划；光标和壁纸可独立跟随 Windows 系统主题";
                         policy="system-theme";delay=TimeSpan.FromMinutes(5);
                     }else if(s.Schedule==ScheduleMode.NightLight){
                         string? sourcePath=null;
@@ -70,7 +72,7 @@ internal static class Program
                         var json=System.Text.Json.JsonSerializer.Serialize(new { Dark=dark, SystemDark=systemDark, Plan=Personalization.Plan(s,dark,systemDark) });
                         var path=Path.Combine(Settings.Folder,"decision.json"); File.WriteAllText(path+".tmp",json); File.Move(path+".tmp",path,true);
                     }else{
-                        var plan=Personalization.Plan(s,dark) with { Cursor="" };
+                        var plan=Personalization.Plan(s,dark) with { Cursor="", Wallpaper="", WallpaperPosition=null };
                         // Keep ordinary checks read-only unless a policy
                         // changes, an explicit reload/resume happens, or periodic reconciliation is due.
                         if(plan!=appliedPlan || wake=="reload/resume" || DateTime.UtcNow-lastApply>=TimeSpan.FromMinutes(5)){
@@ -81,19 +83,39 @@ internal static class Program
                     if(previousDark!=dark){Log($"state changed: dark={dark}; mode={s.Schedule}; wake={wake}");previousDark=dark;}
                     Status(needsSchedule?(dark?"当前时段：深色":"当前时段：浅色")+"\n"+description:description);
                 }catch(Exception ex){Status(ex.Message);Log($"apply/read failed: {ex.GetType().Name}; hr=0x{ex.HResult:X8}");appliedPlan=null;outcome="failed";policy="retry-error";delay=nightMode?WorkerWaitPolicy.NightLightDelay(false):TimeSpan.FromMinutes(1);}
-                // Cursor follows the OS's actual theme, even if the scheduled portion failed.
-                // Watch before reading; our own theme writes can cause one harmless wake.
-                if(!Settings.IsTest)try{
-                    bool? systemDark=followsSystem?Personalization.ReadWindowsDark():null;
-                    string cursor=Personalization.CursorForSystem(s,systemDark);
-                    if(cursor!=appliedCursor||wake=="reload/resume"||DateTime.UtcNow-lastCursorApply>=TimeSpan.FromMinutes(5)){
-                        Personalization.ApplySystemCursor(cursor);appliedCursor=cursor;lastCursorApply=DateTime.UtcNow;
-                        Log($"cursor reconciled: systemDark={systemDark}; mode={s.CursorMode}; wake={wake}");
+                // Both assets read the same actual system theme after scheduled theme writes.
+                // A failed schedule, cursor or wallpaper must not suppress the other asset.
+                if(!Settings.IsTest){
+                    bool? systemDark=null;
+                    try{if(followsSystem)systemDark=Personalization.ReadWindowsDark();}
+                    catch(Exception ex){
+                        Log($"system theme read failed: {ex.GetType().Name}; hr=0x{ex.HResult:X8}");
+                        if(delay>TimeSpan.FromMinutes(1))delay=TimeSpan.FromMinutes(1);
                     }
-                }catch(Exception ex){
-                    appliedCursor=null;Status("光标切换失败："+ex.Message);
-                    Log($"cursor apply failed: {ex.GetType().Name}; hr=0x{ex.HResult:X8}");
-                    if(delay>TimeSpan.FromMinutes(1))delay=TimeSpan.FromMinutes(1);
+                    try{
+                        string cursor=Personalization.CursorForSystem(s,systemDark);
+                        if(string.IsNullOrWhiteSpace(cursor))appliedCursor=cursor;
+                        else if(cursor!=appliedCursor||wake=="reload/resume"||DateTime.UtcNow-lastCursorApply>=TimeSpan.FromMinutes(5)){
+                            Personalization.ApplySystemCursor(cursor);appliedCursor=cursor;lastCursorApply=DateTime.UtcNow;
+                            Log($"cursor reconciled: systemDark={systemDark}; mode={s.CursorMode}; wake={wake}");
+                        }
+                    }catch(Exception ex){
+                        appliedCursor=null;Status("光标切换失败："+ex.Message);
+                        Log($"cursor apply failed: {ex.GetType().Name}; hr=0x{ex.HResult:X8}");
+                        if(delay>TimeSpan.FromMinutes(1))delay=TimeSpan.FromMinutes(1);
+                    }
+                    try{
+                        var wallpaper=Personalization.WallpaperForSystem(s,systemDark);
+                        if(wallpaper.Position is null)appliedWallpaper=wallpaper;
+                        else if(wallpaper!=appliedWallpaper||wake=="reload/resume"||DateTime.UtcNow-lastWallpaperApply>=TimeSpan.FromMinutes(5)){
+                            Personalization.ApplySystemWallpaper(wallpaper);appliedWallpaper=wallpaper;lastWallpaperApply=DateTime.UtcNow;
+                            Log($"wallpaper reconciled: systemDark={systemDark}; mode={s.WallpaperMode}; wake={wake}");
+                        }
+                    }catch(Exception ex){
+                        appliedWallpaper=null;Status("壁纸切换失败："+ex.Message);
+                        Log($"wallpaper apply failed: {ex.GetType().Name}; hr=0x{ex.HResult:X8}");
+                        if(delay>TimeSpan.FromMinutes(1))delay=TimeSpan.FromMinutes(1);
+                    }
                 }
                 if(!Settings.IsTest&&followsSystem&&(themeWatch is null||themeWatch.Path!=Personalization.ThemeKey)&&delay>TimeSpan.FromSeconds(10))
                     delay=TimeSpan.FromSeconds(10);

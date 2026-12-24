@@ -135,7 +135,7 @@ public sealed partial class MainWindow
             Text("跟随 Windows 当前系统主题（任务栏、开始菜单），不跟随应用主题或计划时段；可从已安装的方案中选择。"),
             Link("鼠标指针设置", "ms-settings:easeofaccess-mousepointer")),
             Heading("桌面背景"), Card(WallpaperMode = Combo("壁纸切换方式"),
-            Text("选择两张照片。未选择图片的时段保留当前壁纸。"),
+            Text("跟随 Windows 当前系统主题，而不是应用主题或计划时段。未选择对应图片时保留当前壁纸。"),
             BuildWallpaperCard(false), BuildWallpaperCard(true), WallpaperFit = Combo("选择桌面图像的适应方式")));
         grid.Children.Add(PersonalPage);
 

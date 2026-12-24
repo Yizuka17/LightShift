@@ -25,28 +25,38 @@ public static class Personalization
         using var key=Registry.CurrentUser.OpenSubKey(ThemeKey);
         return DecodeWindowsDark(key?.GetValue("SystemUsesLightTheme"));
     }
+    static bool UsesSystemTheme(ThemeMode mode,string light,string dark) =>
+        (mode is ThemeMode.Follow or ThemeMode.Reverse) && (!string.IsNullOrWhiteSpace(light)||!string.IsNullOrWhiteSpace(dark));
     public static bool NeedsSystemTheme(Settings s) =>
-        s.CursorMode is ThemeMode.Follow or ThemeMode.Reverse && (!string.IsNullOrWhiteSpace(s.LightCursor)||!string.IsNullOrWhiteSpace(s.DarkCursor));
-    public static string CursorForSystem(Settings s,bool? windowsDark)
+        UsesSystemTheme(s.CursorMode,s.LightCursor,s.DarkCursor)||UsesSystemTheme(s.WallpaperMode,s.LightWallpaper,s.DarkWallpaper);
+    static string AssetForSystem(ThemeMode mode,bool? windowsDark,string light,string dark)
     {
-        if(s.CursorMode is ThemeMode.Follow or ThemeMode.Reverse && !windowsDark.HasValue)return "";
-        return SelectAsset(s.CursorMode,windowsDark??false,s.LightCursor,s.DarkCursor);
+        if((mode is ThemeMode.Follow or ThemeMode.Reverse)&&!windowsDark.HasValue)return "";
+        return SelectAsset(mode,windowsDark??false,light,dark);
     }
-    public static bool RequiresSchedule(ThemeMode windows,ThemeMode apps,ThemeMode wallpaper)
-        => windows is ThemeMode.Follow or ThemeMode.Reverse || apps is ThemeMode.Follow or ThemeMode.Reverse || wallpaper is ThemeMode.Follow or ThemeMode.Reverse;
-    public static bool RequiresSchedule(Settings s)=>RequiresSchedule(s.WindowsTheme,s.AppsTheme,s.WallpaperMode);
+    public static string CursorForSystem(Settings s,bool? windowsDark)=>AssetForSystem(s.CursorMode,windowsDark,s.LightCursor,s.DarkCursor);
+    public record WallpaperPlan(string Path,WallpaperPosition? Position);
+    public static WallpaperPlan WallpaperForSystem(Settings s,bool? windowsDark)
+    {
+        string path=AssetForSystem(s.WallpaperMode,windowsDark,s.LightWallpaper,s.DarkWallpaper);
+        return new(path,string.IsNullOrWhiteSpace(path)?null:s.WallpaperPosition);
+    }
+    public static bool RequiresSchedule(ThemeMode windows,ThemeMode apps)
+        => windows is ThemeMode.Follow or ThemeMode.Reverse || apps is ThemeMode.Follow or ThemeMode.Reverse;
+    public static bool RequiresSchedule(Settings s)=>RequiresSchedule(s.WindowsTheme,s.AppsTheme);
     public static ThemePlan Plan(Settings s,bool dark,bool? windowsDark=null)
     {
-        string wallpaper=SelectAsset(s.WallpaperMode,dark,s.LightWallpaper,s.DarkWallpaper);
+        var wallpaper=WallpaperForSystem(s,windowsDark);
         return new(ThemeValue(s.WindowsTheme,dark),ThemeValue(s.AppsTheme,dark),
-            CursorForSystem(s,windowsDark),wallpaper,
-            string.IsNullOrWhiteSpace(wallpaper)?null:s.WallpaperPosition);
+            CursorForSystem(s,windowsDark),wallpaper.Path,wallpaper.Position);
     }
     public static void Apply(Settings s,bool dark)
     {
         if(Settings.IsTest)throw new InvalidOperationException("Test isolation: real personalization prohibited");
         ApplyScheduled(s,dark);
-        ApplySystemCursor(CursorForSystem(s,NeedsSystemTheme(s)?ReadWindowsDark():null));
+        bool? windowsDark=NeedsSystemTheme(s)?ReadWindowsDark():null;
+        try{ApplySystemCursor(CursorForSystem(s,windowsDark));}
+        finally{ApplySystemWallpaper(WallpaperForSystem(s,windowsDark));}
     }
     public static void ApplyScheduled(Settings s,bool dark)
     {
@@ -58,12 +68,17 @@ public static class Personalization
                 if(value is int v && !Equals(key.GetValue(name),v)){key.SetValue(name,v,RegistryValueKind.DWord);changed=true;}
         }
         if(changed) SendMessageTimeout(new IntPtr(0xffff),0x001A,IntPtr.Zero,"ImmersiveColorSet",0x0002,100,out _);
-        if(plan.WallpaperPosition is {} position)DesktopWallpaper.Apply(plan.Wallpaper,position);
+
     }
     public static void ApplySystemCursor(string name)
     {
         if(Settings.IsTest)throw new InvalidOperationException("Test isolation: real cursor prohibited");
         if(!string.IsNullOrWhiteSpace(name))ApplyCursor(name);
+    }
+    public static void ApplySystemWallpaper(WallpaperPlan plan)
+    {
+        if(Settings.IsTest)throw new InvalidOperationException("Test isolation: real wallpaper prohibited");
+        if(plan.Position is {} position)DesktopWallpaper.Apply(plan.Path,position);
     }
     static void ApplyCursor(string name)
     {

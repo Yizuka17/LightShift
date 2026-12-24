@@ -135,7 +135,7 @@ public sealed partial class MainWindow : Window
         try{
             var mode=NightRadio.IsChecked==true?ScheduleMode.NightLight:CoordinateRadio.IsChecked==true?ScheduleMode.Coordinates:ScheduleMode.Location;
             var enabled=EnabledSwitch.IsOn;
-            bool requiresSchedule=Personalization.RequiresSchedule((ThemeMode)Math.Max(0,WindowsMode.SelectedIndex),(ThemeMode)Math.Max(0,AppsMode.SelectedIndex),(ThemeMode)Math.Max(0,WallpaperMode.SelectedIndex));
+            bool requiresSchedule=Personalization.RequiresSchedule((ThemeMode)Math.Max(0,WindowsMode.SelectedIndex),(ThemeMode)Math.Max(0,AppsMode.SelectedIndex));
             bool valid=Number(LatitudeBox.Text,out double lat)&Number(LongitudeBox.Text,out double lon);valid=valid&&Settings.Valid(lat,lon);
             if(enabled&&requiresSchedule&&mode==ScheduleMode.Coordinates&&!valid)throw new InvalidOperationException("请输入有效的纬度和经度。");
             if(enabled&&requiresSchedule&&mode==ScheduleMode.Location&&!Settings.Valid(config.LocationLatitude,config.LocationLongitude))throw new InvalidOperationException("请先获取位置，或选择手动地理坐标。");

@@ -39,25 +39,27 @@ Check(Personalization.Plan(legacy,true,false).Cursor=="light"&&Personalization.P
 var assets=new Settings{WindowsTheme=ThemeMode.Unchanged,AppsTheme=ThemeMode.Unchanged,LightCursor="light",DarkCursor="dark",LightWallpaper="day.jpg",DarkWallpaper="night.png",WallpaperPosition=WallpaperPosition.Span};
 foreach(var (mode,dayValue,nightValue) in new (ThemeMode,string,string)[]{(ThemeMode.Unchanged,"",""),(ThemeMode.Follow,"day.jpg","night.png"),(ThemeMode.Light,"day.jpg","day.jpg"),(ThemeMode.Dark,"night.png","night.png"),(ThemeMode.Reverse,"night.png","day.jpg")}){
     assets.WallpaperMode=mode;assets.CursorMode=mode;
-    foreach(var (dark,expected) in new[]{(false,dayValue),(true,nightValue)}){
+    foreach(var (dark,expected) in new[]{(false,nightValue),(true,dayValue)}){
         var plan=Personalization.Plan(assets,dark,!dark);
         Check(plan.Windows is null&&plan.Apps is null&&plan.Wallpaper==expected&&plan.WallpaperPosition==(expected==""?(WallpaperPosition?)null:WallpaperPosition.Span)&&plan.Cursor==Personalization.SelectAsset(mode,!dark,"light","dark"),"independent assets: "+mode+" dark="+dark);
     }
 }
 assets.WallpaperMode=ThemeMode.Follow;assets.LightWallpaper="";assets.CursorMode=ThemeMode.Dark;
-Check(Personalization.Plan(assets,false).WallpaperPosition is null&&Personalization.Plan(assets,false).Cursor=="dark","unselected wallpaper does not change fit or cursor");
+Check(Personalization.Plan(assets,true,false).WallpaperPosition is null&&Personalization.Plan(assets,true,false).Cursor=="dark","unselected wallpaper does not change fit or cursor");
 assets.WindowsTheme=ThemeMode.Dark;assets.AppsTheme=ThemeMode.Light;assets.WallpaperMode=ThemeMode.Reverse;assets.CursorMode=ThemeMode.Reverse;
-Check(Personalization.Plan(assets,false,true)==new Personalization.ThemePlan(0,1,"light","night.png",WallpaperPosition.Span),"pinned theme plan, cursor reverses observed system theme only");
+Check(Personalization.Plan(assets,false,true)==new Personalization.ThemePlan(0,1,"light","",null),"pinned theme plan, both assets reverse observed system theme only");
+assets.LightWallpaper="day.jpg";
 Check(Personalization.DecodeWindowsDark(0)==true&&Personalization.DecodeWindowsDark(1)==false&&Personalization.DecodeWindowsDark(null)==null&&Personalization.DecodeWindowsDark("0")==null&&Personalization.DecodeWindowsDark(2)==null,"Windows SystemUsesLightTheme decode");
 assets.CursorMode=ThemeMode.Follow;
 assets.WindowsTheme=ThemeMode.Unchanged;assets.AppsTheme=ThemeMode.Reverse;assets.WallpaperMode=ThemeMode.Follow;
-Check(Personalization.Plan(assets,false,true).Cursor=="dark"&&Personalization.Plan(assets,true,false).Cursor=="light","cursor ignores application theme and opposite schedule state");
-Check(Personalization.CursorForSystem(assets,null)=="","unreadable Windows theme retains existing cursor");
+Check(Personalization.Plan(assets,false,true).Cursor=="dark"&&Personalization.Plan(assets,false,true).Wallpaper=="night.png"&&Personalization.Plan(assets,true,false).Cursor=="light"&&Personalization.Plan(assets,true,false).Wallpaper=="day.jpg","both assets ignore application theme and opposite schedule state");
+Check(Personalization.CursorForSystem(assets,null)==""&&Personalization.WallpaperForSystem(assets,null).Position is null,"unreadable Windows theme retains cursor and wallpaper");
 assets.AppsTheme=ThemeMode.Unchanged;assets.WallpaperMode=ThemeMode.Unchanged;
 Check(!Personalization.RequiresSchedule(assets)&&Personalization.NeedsSystemTheme(assets),"cursor-only operation does not require schedule or location");
 assets.WallpaperMode=ThemeMode.Dark;assets.WindowsTheme=ThemeMode.Light;
 Check(!Personalization.RequiresSchedule(assets),"fixed personalization does not require schedule");
-assets.WallpaperMode=ThemeMode.Reverse;Check(Personalization.RequiresSchedule(assets),"reverse wallpaper requires schedule");
+assets.WallpaperMode=ThemeMode.Reverse;Check(!Personalization.RequiresSchedule(assets)&&Personalization.NeedsSystemTheme(assets),"reverse wallpaper uses system theme only");
+assets.CursorMode=ThemeMode.Unchanged;assets.WallpaperMode=ThemeMode.Follow;Check(!Personalization.RequiresSchedule(assets)&&Personalization.NeedsSystemTheme(assets),"wallpaper-only needs system watch not schedule");
 assets.CursorMode=ThemeMode.Reverse;Check(Personalization.CursorForSystem(assets,true)=="light"&&Personalization.CursorForSystem(assets,false)=="dark","reverse follows Windows actual theme");
 Check(sample.Position.lat==35.68&&sample.Position.lon==139.69,"cached position selected");sample.Schedule=ScheduleMode.Coordinates;
 Check(sample.Position.lat==31.23&&sample.Position.lon==121.47,"manual position selected");

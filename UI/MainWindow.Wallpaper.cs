@@ -19,7 +19,8 @@ public sealed partial class MainWindow
     static readonly string[] fitLabels=["居中","平铺","拉伸","适应","填充","跨区"];
     void BindWallpaperControls()
     {
-        CursorMode.ItemsSource=new[]{"不更改","跟随 Windows 系统主题","始终浅色","始终深色","反向跟随 Windows 系统主题"}; WallpaperMode.ItemsSource=themeLabels; WallpaperFit.ItemsSource=fitLabels;
+        var actualThemeLabels=new[]{"不更改","跟随 Windows 系统主题","始终浅色","始终深色","反向跟随 Windows 系统主题"};
+        CursorMode.ItemsSource=actualThemeLabels; WallpaperMode.ItemsSource=actualThemeLabels; WallpaperFit.ItemsSource=fitLabels;
         CursorMode.SelectedIndex=Enum.IsDefined(config.CursorMode)?(int)config.CursorMode:(int)ThemeMode.Follow;
         WallpaperMode.SelectedIndex=Enum.IsDefined(config.WallpaperMode)?(int)config.WallpaperMode:0;
         WallpaperFit.SelectedIndex=Enum.IsDefined(config.WallpaperPosition)?(int)config.WallpaperPosition:(int)WallpaperPosition.Fill;
