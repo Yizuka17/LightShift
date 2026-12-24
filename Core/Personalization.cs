@@ -18,14 +18,37 @@ public static class Personalization
     public static int? ThemeValue(ThemeMode mode,bool dark)=>mode switch {ThemeMode.Unchanged=>null,ThemeMode.Follow=>dark?0:1,ThemeMode.Reverse=>dark?1:0,ThemeMode.Light=>1,ThemeMode.Dark=>0,_=>null};
     public record ThemePlan(int? Windows, int? Apps, string Cursor, string Wallpaper = "", WallpaperPosition? WallpaperPosition = null);
     public static string SelectAsset(ThemeMode mode, bool dark, string light, string night) => ThemeValue(mode,dark) switch { 1 => light ?? "", 0 => night ?? "", _ => "" };
-    public static ThemePlan Plan(Settings s,bool dark)
+    // SystemUsesLightTheme describes Windows itself (taskbar/Start), not AppsUseLightTheme.
+    public static bool? DecodeWindowsDark(object? value)=>value is int v ? v switch {0=>true,1=>false,_=>null}:null;
+    public static bool? ReadWindowsDark()
+    {
+        using var key=Registry.CurrentUser.OpenSubKey(ThemeKey);
+        return DecodeWindowsDark(key?.GetValue("SystemUsesLightTheme"));
+    }
+    public static bool NeedsSystemTheme(Settings s) =>
+        s.CursorMode is ThemeMode.Follow or ThemeMode.Reverse && (!string.IsNullOrWhiteSpace(s.LightCursor)||!string.IsNullOrWhiteSpace(s.DarkCursor));
+    public static string CursorForSystem(Settings s,bool? windowsDark)
+    {
+        if(s.CursorMode is ThemeMode.Follow or ThemeMode.Reverse && !windowsDark.HasValue)return "";
+        return SelectAsset(s.CursorMode,windowsDark??false,s.LightCursor,s.DarkCursor);
+    }
+    public static bool RequiresSchedule(ThemeMode windows,ThemeMode apps,ThemeMode wallpaper)
+        => windows is ThemeMode.Follow or ThemeMode.Reverse || apps is ThemeMode.Follow or ThemeMode.Reverse || wallpaper is ThemeMode.Follow or ThemeMode.Reverse;
+    public static bool RequiresSchedule(Settings s)=>RequiresSchedule(s.WindowsTheme,s.AppsTheme,s.WallpaperMode);
+    public static ThemePlan Plan(Settings s,bool dark,bool? windowsDark=null)
     {
         string wallpaper=SelectAsset(s.WallpaperMode,dark,s.LightWallpaper,s.DarkWallpaper);
         return new(ThemeValue(s.WindowsTheme,dark),ThemeValue(s.AppsTheme,dark),
-            SelectAsset(s.CursorMode,dark,s.LightCursor,s.DarkCursor),wallpaper,
+            CursorForSystem(s,windowsDark),wallpaper,
             string.IsNullOrWhiteSpace(wallpaper)?null:s.WallpaperPosition);
     }
     public static void Apply(Settings s,bool dark)
+    {
+        if(Settings.IsTest)throw new InvalidOperationException("Test isolation: real personalization prohibited");
+        ApplyScheduled(s,dark);
+        ApplySystemCursor(CursorForSystem(s,NeedsSystemTheme(s)?ReadWindowsDark():null));
+    }
+    public static void ApplyScheduled(Settings s,bool dark)
     {
         if(Settings.IsTest)throw new InvalidOperationException("Test isolation: real personalization prohibited");
         var plan=Plan(s,dark);
@@ -35,13 +58,12 @@ public static class Personalization
                 if(value is int v && !Equals(key.GetValue(name),v)){key.SetValue(name,v,RegistryValueKind.DWord);changed=true;}
         }
         if(changed) SendMessageTimeout(new IntPtr(0xffff),0x001A,IntPtr.Zero,"ImmersiveColorSet",0x0002,100,out _);
-        // A stale cursor scheme must not prevent an independent wallpaper change (or vice versa).
-        Exception? failure=null;
-        try { if(!string.IsNullOrWhiteSpace(plan.Cursor))ApplyCursor(plan.Cursor); }
-        catch(Exception ex) { failure=ex; }
-        try { if(plan.WallpaperPosition is {} position) DesktopWallpaper.Apply(plan.Wallpaper,position); }
-        catch(Exception ex) { failure=failure is null?ex:new AggregateException(failure,ex); }
-        if(failure is not null)throw failure;
+        if(plan.WallpaperPosition is {} position)DesktopWallpaper.Apply(plan.Wallpaper,position);
+    }
+    public static void ApplySystemCursor(string name)
+    {
+        if(Settings.IsTest)throw new InvalidOperationException("Test isolation: real cursor prohibited");
+        if(!string.IsNullOrWhiteSpace(name))ApplyCursor(name);
     }
     static void ApplyCursor(string name)
     {

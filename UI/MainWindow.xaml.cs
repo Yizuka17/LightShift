@@ -135,9 +135,10 @@ public sealed partial class MainWindow : Window
         try{
             var mode=NightRadio.IsChecked==true?ScheduleMode.NightLight:CoordinateRadio.IsChecked==true?ScheduleMode.Coordinates:ScheduleMode.Location;
             var enabled=EnabledSwitch.IsOn;
+            bool requiresSchedule=Personalization.RequiresSchedule((ThemeMode)Math.Max(0,WindowsMode.SelectedIndex),(ThemeMode)Math.Max(0,AppsMode.SelectedIndex),(ThemeMode)Math.Max(0,WallpaperMode.SelectedIndex));
             bool valid=Number(LatitudeBox.Text,out double lat)&Number(LongitudeBox.Text,out double lon);valid=valid&&Settings.Valid(lat,lon);
-            if(enabled&&mode==ScheduleMode.Coordinates&&!valid)throw new InvalidOperationException("请输入有效的纬度和经度。");
-            if(enabled&&mode==ScheduleMode.Location&&!Settings.Valid(config.LocationLatitude,config.LocationLongitude))throw new InvalidOperationException("请先获取位置，或选择手动地理坐标。");
+            if(enabled&&requiresSchedule&&mode==ScheduleMode.Coordinates&&!valid)throw new InvalidOperationException("请输入有效的纬度和经度。");
+            if(enabled&&requiresSchedule&&mode==ScheduleMode.Location&&!Settings.Valid(config.LocationLatitude,config.LocationLongitude))throw new InvalidOperationException("请先获取位置，或选择手动地理坐标。");
             var next=new Settings{Enabled=enabled,Schedule=mode,LocationLatitude=config.LocationLatitude,LocationLongitude=config.LocationLongitude,Latitude=valid?lat:config.Latitude,Longitude=valid?lon:config.Longitude,WindowsTheme=(ThemeMode)Math.Max(0,WindowsMode.SelectedIndex),AppsTheme=(ThemeMode)Math.Max(0,AppsMode.SelectedIndex),LightCursor=LightCursor.SelectedIndex>0?(string)LightCursor.SelectedItem:"",DarkCursor=DarkCursor.SelectedIndex>0?(string)DarkCursor.SelectedItem:"",StartAtLogin=LoginSwitch.IsOn==true,CursorMode=(ThemeMode)Math.Max(0,CursorMode.SelectedIndex),WallpaperMode=(ThemeMode)Math.Max(0,WallpaperMode.SelectedIndex),LightWallpaper=lightWallpaperPath,DarkWallpaper=darkWallpaperPath,WallpaperPosition=(WallpaperPosition)Math.Max(0,WallpaperFit.SelectedIndex)};
             if(enabled&&!File.Exists(WorkerPath))throw new FileNotFoundException("缺少后台程序，请运行 build.ps1 生成完整目录。",WorkerPath);
             var startup=App.TestMode?(enabled:next.Enabled&&next.StartAtLogin,warning:(string?)null):await SetStartup(next.Enabled&&next.StartAtLogin);

@@ -5,7 +5,7 @@ if(args.Length>0 && args[0]=="--live-probe") {
     if(!OperatingSystem.IsWindows() || args.Length!=2) { Console.Error.WriteLine("Use --live-probe <settings.json> on Windows"); Environment.ExitCode=2; return; }
     var settings=JsonSerializer.Deserialize<Settings>(File.ReadAllText(args[1])) ?? throw new InvalidDataException("settings.json empty");
     bool? dark=NightLight.Read();
-    var plan=dark.HasValue ? Personalization.Plan(settings,dark.Value) : null;
+    var plan=dark.HasValue ? Personalization.Plan(settings,dark.Value,Personalization.ReadWindowsDark()) : null;
     using var theme=Registry.CurrentUser.OpenSubKey(Personalization.ThemeKey);
     using var cursors=Registry.CurrentUser.OpenSubKey(@"Control Panel\Cursors");
     var windows=theme?.GetValue("SystemUsesLightTheme") as int?;
@@ -31,23 +31,34 @@ Check(NightLight.Decode(Envelope("43420100100000"))==true,"Night Light on");Chec
 foreach(var (mode,dayValue,nightValue) in new (ThemeMode,int?,int?)[]{(ThemeMode.Unchanged,null,null),(ThemeMode.Follow,1,0),(ThemeMode.Light,1,1),(ThemeMode.Dark,0,0),(ThemeMode.Reverse,0,1)})
     Check(Personalization.ThemeValue(mode,false)==dayValue&&Personalization.ThemeValue(mode,true)==nightValue,"theme matrix: "+mode);
 var sample=new Settings{WindowsTheme=ThemeMode.Follow,AppsTheme=ThemeMode.Reverse,LightCursor="light",DarkCursor="dark",Latitude=31.23,Longitude=121.47,LocationLatitude=35.68,LocationLongitude=139.69};
-Check(Personalization.Plan(sample,false)==new Personalization.ThemePlan(1,0,"light"),"day plan independent Windows/apps/cursor");
-Check(Personalization.Plan(sample,true)==new Personalization.ThemePlan(0,1,"dark"),"night plan independent Windows/apps/cursor");
+Check(Personalization.Plan(sample,false,false)==new Personalization.ThemePlan(1,0,"light"),"day plan independent Windows/apps/cursor");
+Check(Personalization.Plan(sample,true,true)==new Personalization.ThemePlan(0,1,"dark"),"night plan independent Windows/apps/cursor");
 var legacy=JsonSerializer.Deserialize<Settings>("""{"WindowsTheme":0,"AppsTheme":0,"LightCursor":"light","DarkCursor":"dark"}""")!;
 Check(legacy.CursorMode==ThemeMode.Follow&&legacy.WallpaperMode==ThemeMode.Unchanged&&legacy.WallpaperPosition==WallpaperPosition.Fill,"v0.2.15 settings migration defaults");
-Check(Personalization.Plan(legacy,true).Cursor=="dark"&&Personalization.Plan(legacy,true).Wallpaper=="","legacy cursor works with both themes unchanged");
+Check(Personalization.Plan(legacy,true,false).Cursor=="light"&&Personalization.Plan(legacy,true,false).Wallpaper=="","legacy cursor follows observed Windows theme even when scheduled night");
 var assets=new Settings{WindowsTheme=ThemeMode.Unchanged,AppsTheme=ThemeMode.Unchanged,LightCursor="light",DarkCursor="dark",LightWallpaper="day.jpg",DarkWallpaper="night.png",WallpaperPosition=WallpaperPosition.Span};
 foreach(var (mode,dayValue,nightValue) in new (ThemeMode,string,string)[]{(ThemeMode.Unchanged,"",""),(ThemeMode.Follow,"day.jpg","night.png"),(ThemeMode.Light,"day.jpg","day.jpg"),(ThemeMode.Dark,"night.png","night.png"),(ThemeMode.Reverse,"night.png","day.jpg")}){
     assets.WallpaperMode=mode;assets.CursorMode=mode;
     foreach(var (dark,expected) in new[]{(false,dayValue),(true,nightValue)}){
-        var plan=Personalization.Plan(assets,dark);
-        Check(plan.Windows is null&&plan.Apps is null&&plan.Wallpaper==expected&&plan.WallpaperPosition==(expected==""?(WallpaperPosition?)null:WallpaperPosition.Span)&&plan.Cursor==(expected=="day.jpg"?"light":expected=="night.png"?"dark":""),"independent assets: "+mode+" dark="+dark);
+        var plan=Personalization.Plan(assets,dark,!dark);
+        Check(plan.Windows is null&&plan.Apps is null&&plan.Wallpaper==expected&&plan.WallpaperPosition==(expected==""?(WallpaperPosition?)null:WallpaperPosition.Span)&&plan.Cursor==Personalization.SelectAsset(mode,!dark,"light","dark"),"independent assets: "+mode+" dark="+dark);
     }
 }
 assets.WallpaperMode=ThemeMode.Follow;assets.LightWallpaper="";assets.CursorMode=ThemeMode.Dark;
 Check(Personalization.Plan(assets,false).WallpaperPosition is null&&Personalization.Plan(assets,false).Cursor=="dark","unselected wallpaper does not change fit or cursor");
 assets.WindowsTheme=ThemeMode.Dark;assets.AppsTheme=ThemeMode.Light;assets.WallpaperMode=ThemeMode.Reverse;assets.CursorMode=ThemeMode.Reverse;
-Check(Personalization.Plan(assets,false)==new Personalization.ThemePlan(0,1,"dark","night.png",WallpaperPosition.Span),"pinned themes and reversed assets");
+Check(Personalization.Plan(assets,false,true)==new Personalization.ThemePlan(0,1,"light","night.png",WallpaperPosition.Span),"pinned theme plan, cursor reverses observed system theme only");
+Check(Personalization.DecodeWindowsDark(0)==true&&Personalization.DecodeWindowsDark(1)==false&&Personalization.DecodeWindowsDark(null)==null&&Personalization.DecodeWindowsDark("0")==null&&Personalization.DecodeWindowsDark(2)==null,"Windows SystemUsesLightTheme decode");
+assets.CursorMode=ThemeMode.Follow;
+assets.WindowsTheme=ThemeMode.Unchanged;assets.AppsTheme=ThemeMode.Reverse;assets.WallpaperMode=ThemeMode.Follow;
+Check(Personalization.Plan(assets,false,true).Cursor=="dark"&&Personalization.Plan(assets,true,false).Cursor=="light","cursor ignores application theme and opposite schedule state");
+Check(Personalization.CursorForSystem(assets,null)=="","unreadable Windows theme retains existing cursor");
+assets.AppsTheme=ThemeMode.Unchanged;assets.WallpaperMode=ThemeMode.Unchanged;
+Check(!Personalization.RequiresSchedule(assets)&&Personalization.NeedsSystemTheme(assets),"cursor-only operation does not require schedule or location");
+assets.WallpaperMode=ThemeMode.Dark;assets.WindowsTheme=ThemeMode.Light;
+Check(!Personalization.RequiresSchedule(assets),"fixed personalization does not require schedule");
+assets.WallpaperMode=ThemeMode.Reverse;Check(Personalization.RequiresSchedule(assets),"reverse wallpaper requires schedule");
+assets.CursorMode=ThemeMode.Reverse;Check(Personalization.CursorForSystem(assets,true)=="light"&&Personalization.CursorForSystem(assets,false)=="dark","reverse follows Windows actual theme");
 Check(sample.Position.lat==35.68&&sample.Position.lon==139.69,"cached position selected");sample.Schedule=ScheduleMode.Coordinates;
 Check(sample.Position.lat==31.23&&sample.Position.lon==121.47,"manual position selected");
 Check(!Settings.Valid(double.NaN,0)&&!Settings.Valid(91,0)&&!Settings.Valid(0,-181)&&!Settings.Valid(null,0)&&Settings.Valid(-90,180),"coordinate validation");

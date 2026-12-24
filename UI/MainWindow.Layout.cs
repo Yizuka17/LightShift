@@ -132,7 +132,7 @@ public sealed partial class MainWindow
         Add(PersonalPage, Heading("个性化",true), Text("分别指定 Windows、应用、光标和桌面背景的切换行为。"),
             Card(WindowsMode, Text("任务栏、开始菜单及支持系统主题的组件。"), AppsMode, Text("遵循 Windows 应用主题设置的应用。")),
             Heading("鼠标光标"), Card(CursorMode = Combo("光标切换方式"), LightCursor, DarkCursor,
-            Text("独立于 Windows 和应用主题；可从已安装的方案中选择。"),
+            Text("跟随 Windows 当前系统主题（任务栏、开始菜单），不跟随应用主题或计划时段；可从已安装的方案中选择。"),
             Link("鼠标指针设置", "ms-settings:easeofaccess-mousepointer")),
             Heading("桌面背景"), Card(WallpaperMode = Combo("壁纸切换方式"),
             Text("选择两张照片。未选择图片的时段保留当前壁纸。"),

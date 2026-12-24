@@ -90,7 +90,20 @@ public sealed partial class MainWindow
             CursorMode.SelectedIndex=(int)ThemeMode.Dark;WallpaperMode.SelectedIndex=(int)ThemeMode.Reverse;
             WallpaperFit.SelectedIndex=(int)WallpaperPosition.Span;
             await SaveAsync();await WaitSmoke(()=>Decision(false,null,null,dark,nightWallpaper,WallpaperPosition.Span),"cursor and reverse wallpaper independent of unchanged themes");
-            WallpaperMode.SelectedIndex=(int)ThemeMode.Unchanged;CursorMode.SelectedIndex=(int)ThemeMode.Unchanged;
+            // Hold Night Light off (day); change only the simulated Windows system theme.
+            CursorMode.SelectedIndex=(int)ThemeMode.Follow;
+            File.WriteAllText(Path.Combine(Settings.Folder,"system-theme.txt"),"dark");
+            await SaveAsync();await WaitSmoke(()=>Decision(false,null,null,dark,nightWallpaper,WallpaperPosition.Span),"cursor follows system dark while schedule stays light");
+            File.WriteAllText(Path.Combine(Settings.Folder,"system-theme.txt"),"light");SignalWorker();
+            await WaitSmoke(()=>Decision(false,null,null,light,nightWallpaper,WallpaperPosition.Span),"external Windows light theme changes cursor only");
+            CursorMode.SelectedIndex=(int)ThemeMode.Reverse;
+            await SaveAsync();await WaitSmoke(()=>Decision(false,null,null,dark,nightWallpaper,WallpaperPosition.Span),"reverse cursor follows observed system theme");
+            WallpaperMode.SelectedIndex=(int)ThemeMode.Unchanged;CursorMode.SelectedIndex=(int)ThemeMode.Follow;
+            // Cursor-only works even without a valid coordinate/location schedule.
+            CoordinateRadio.IsChecked=true;config.Latitude=null;config.Longitude=null;LatitudeBox.Text="invalid";LongitudeBox.Text="invalid";
+            File.WriteAllText(Path.Combine(Settings.Folder,"system-theme.txt"),"dark");
+            await SaveAsync();CheckSmoke(Settings.Load().Latitude is null&&Settings.Load().Longitude is null,"cursor-only saved without coordinates");await WaitSmoke(()=>Decision(false,null,null,dark),"cursor-only mode needs no schedule");
+            CursorMode.SelectedIndex=(int)ThemeMode.Unchanged;
             await SaveAsync();await WaitSmoke(()=>Decision(false,null,null,""),"disabled personalization outputs no asset changes");
             EnabledSwitch.IsOn=false;await SaveAsync();await WaitSmoke(()=>!System.Threading.EventWaitHandle.TryOpenExisting(Settings.Channel+".Reload",out var h)||DisposeFalse(h),"disable stops isolated worker");
             CheckSmoke(!Settings.Load().Enabled,"disabled persisted");
